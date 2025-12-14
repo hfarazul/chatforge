@@ -1,0 +1,11 @@
+sku,name,description,price,category,image_url
+SKU001,Wireless Bluetooth Headphones,Premium over-ear headphones with active noise cancellation and 30-hour battery life,149.99,Electronics,https://example.com/images/headphones.jpg
+SKU002,Organic Green Tea,100 premium organic green tea bags from Japanese highlands,24.99,Food & Beverages,https://example.com/images/green-tea.jpg
+SKU003,Yoga Mat Pro,Extra thick 6mm eco-friendly yoga mat with carrying strap,39.99,Sports & Fitness,https://example.com/images/yoga-mat.jpg
+SKU004,Stainless Steel Water Bottle,Insulated 32oz bottle keeps drinks cold for 24 hours,29.99,Home & Kitchen,https://example.com/images/water-bottle.jpg
+SKU005,LED Desk Lamp,Adjustable brightness LED lamp with USB charging port,45.99,Electronics,https://example.com/images/desk-lamp.jpg
+SKU006,Running Shoes,Lightweight breathable mesh running shoes with cushioned sole,89.99,Sports & Fitness,https://example.com/images/running-shoes.jpg
+SKU007,Coffee Maker,12-cup programmable coffee maker with thermal carafe,79.99,Home & Kitchen,https://example.com/images/coffee-maker.jpg
+SKU008,Wireless Mouse,Ergonomic wireless mouse with adjustable DPI settings,34.99,Electronics,https://example.com/images/wireless-mouse.jpg
+SKU009,Bamboo Cutting Board,Large antibacterial bamboo cutting board set of 3,28.99,Home & Kitchen,https://example.com/images/cutting-board.jpg
+SKU010,Protein Powder,Vanilla flavored whey protein isolate 2lb container,49.99,Food & Beverages,https://example.com/images/protein-powder.jpg

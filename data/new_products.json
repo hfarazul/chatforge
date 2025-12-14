@@ -1,0 +1,18 @@
+[
+  {
+    "sku": "TECH-001",
+    "name": "Mechanical Keyboard RGB",
+    "description": "Full-size mechanical keyboard with Cherry MX switches, per-key RGB lighting, and aluminum frame. Great for gaming and typing.",
+    "price": 129.99,
+    "category": "electronics",
+    "image_url": ""
+  },
+  {
+    "sku": "TECH-002",
+    "name": "Wireless Mouse Pro",
+    "description": "Ergonomic wireless mouse with 16000 DPI sensor, 6 programmable buttons, and 70-hour battery life. Perfect for productivity.",
+    "price": 59.99,
+    "category": "electronics",
+    "image_url": ""
+  }
+]

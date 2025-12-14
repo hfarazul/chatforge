@@ -1,0 +1,62 @@
+app:
+  name: "RAG Assistant"
+  description: "An extensible RAG chatbot framework"
+
+llm:
+  provider: "anthropic"  # openai | anthropic | gemini
+
+  openai:
+    model: "gpt-4"
+    temperature: 0.7
+    max_tokens: 2048
+
+  anthropic:
+    model: "claude-sonnet-4-20250514"
+    temperature: 0.7
+    max_tokens: 2048
+
+  gemini:
+    model: "gemini-pro"
+    temperature: 0.7
+    max_tokens: 2048
+
+data:
+  pixeltable_dir: "./data/pixeltable"
+
+  tables:
+    - name: "products"
+      type: "structured"
+      schema:
+        sku: string
+        name: string
+        description: string
+        price: float
+        category: string
+        image_url: string
+      embedding_columns:
+        - description
+
+    - name: "faqs"
+      type: "documents"
+      schema:
+        question: string
+        answer: string
+        topic: string
+      embedding_columns:
+        - answer
+
+rag:
+  top_k: 5
+  similarity_threshold: 0.7
+
+  system_prompt: |
+    You are a helpful assistant for our store. Use the following context to answer questions.
+    If you don't find relevant information in the context, say so honestly.
+    Be concise and helpful.
+
+    Context:
+    {context}
+
+embeddings:
+  provider: "sentence-transformers"
+  model: "all-MiniLM-L6-v2"
