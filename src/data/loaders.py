@@ -8,8 +8,14 @@ from typing import Any, Dict, List, Optional, Set
 import pandas as pd
 
 
-# Supported document extensions for document tables
-SUPPORTED_DOC_EXTENSIONS: Set[str] = {".pdf", ".docx", ".txt"}
+# Supported document extensions for upload (user-facing)
+SUPPORTED_DOC_EXTENSIONS: Set[str] = {".pdf", ".docx", ".txt", ".md", ".html"}
+
+# Formats natively supported by Pixeltable DocumentSplitter
+PIXELTABLE_NATIVE_FORMATS: Set[str] = {".pdf", ".txt", ".md", ".html"}
+
+# Formats that need conversion to TXT before Pixeltable can process them
+CONVERT_TO_TXT_FORMATS: Set[str] = {".docx"}
 
 
 def load_csv(file_path: str) -> List[Dict[str, Any]]:

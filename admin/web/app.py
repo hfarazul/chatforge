@@ -17,6 +17,7 @@ import pixeltable as pxt
 from src.config import get_config
 from src.data.manager import get_data_manager
 from src.data.loaders import load_file
+from src.data.document_converter import prepare_for_pixeltable, needs_conversion
 
 
 # Page config
@@ -355,61 +356,100 @@ def page_upload_documents():
         st.divider()
 
         # Upload section
-        st.subheader("Upload New Document")
-        st.info("Supported formats: PDF, DOCX, TXT")
+        st.subheader("Upload Documents")
+        st.info("Supported formats: PDF, DOCX, TXT, MD. DOCX and MD files are auto-converted.")
 
-        uploaded_file = st.file_uploader(
-            "Choose a document",
-            type=["pdf", "docx", "txt"],
+        uploaded_files = st.file_uploader(
+            "Choose documents",
+            type=["pdf", "docx", "txt", "md"],
+            accept_multiple_files=True,
             key="doc_upload"
         )
 
         col1, col2 = st.columns(2)
         with col1:
-            title = st.text_input("Document Title", key="doc_title")
-        with col2:
             category = st.selectbox(
-                "Category",
+                "Category (for all files)",
                 ["general", "policy", "manual", "regulation", "technical", "other"],
                 key="doc_category"
             )
+        with col2:
+            source = st.text_input(
+                "Source (optional)",
+                key="doc_source",
+                placeholder="e.g., HR Department, Legal Team"
+            )
 
-        source = st.text_input("Source (optional)", key="doc_source", placeholder="e.g., HR Department, Legal Team")
+        if uploaded_files:
+            # Show selected files
+            total_size_kb = sum(f.size for f in uploaded_files) / 1024
+            st.info(f"Selected **{len(uploaded_files)}** file(s) ({total_size_kb:.1f} KB total)")
 
-        if uploaded_file:
-            file_size_kb = uploaded_file.size / 1024
-            st.info(f"Selected: **{uploaded_file.name}** ({file_size_kb:.1f} KB)")
+            with st.expander("View selected files", expanded=len(uploaded_files) <= 5):
+                for f in uploaded_files:
+                    st.write(f"- {f.name} ({f.size/1024:.1f} KB)")
 
-            if st.button("📤 Upload Document", type="primary"):
-                # Save to temp location
-                with tempfile.NamedTemporaryFile(
-                    delete=False,
-                    suffix=Path(uploaded_file.name).suffix
-                ) as tmp:
-                    tmp.write(uploaded_file.getbuffer())
-                    tmp_path = tmp.name
+            if st.button("📤 Upload All Documents", type="primary"):
+                progress_bar = st.progress(0)
+                status_text = st.empty()
+                success_count = 0
+                failed_files = []
 
-                try:
-                    metadata = {
-                        "title": title or Path(uploaded_file.name).stem,
-                        "category": category,
-                        "source": source or "",
-                        "uploaded_at": datetime.now().isoformat()
-                    }
+                for i, uploaded_file in enumerate(uploaded_files):
+                    status_text.text(f"Uploading {uploaded_file.name}...")
 
-                    with st.spinner("Uploading and processing document..."):
-                        data_manager.insert_document(selected_table, tmp_path, metadata)
+                    # Save to temp location
+                    with tempfile.NamedTemporaryFile(
+                        delete=False,
+                        suffix=Path(uploaded_file.name).suffix
+                    ) as tmp:
+                        tmp.write(uploaded_file.getbuffer())
+                        tmp_path = tmp.name
 
-                    st.success("✅ Document uploaded successfully!")
-                    st.info("Chunks are being generated with embeddings...")
+                    converted_path = None
+                    try:
+                        # Convert DOCX/MD to TXT if needed
+                        if needs_conversion(tmp_path):
+                            status_text.text(f"Converting {uploaded_file.name}...")
+                            converted_path = prepare_for_pixeltable(tmp_path)
+                            final_path = converted_path
+                        else:
+                            final_path = tmp_path
+
+                        metadata = {
+                            "title": Path(uploaded_file.name).stem,
+                            "category": category,
+                            "source": source or "",
+                            "uploaded_at": datetime.now().isoformat()
+                        }
+
+                        data_manager.insert_document(selected_table, final_path, metadata)
+                        success_count += 1
+
+                    except Exception as e:
+                        failed_files.append((uploaded_file.name, str(e)))
+                    finally:
+                        # Clean up temp files
+                        Path(tmp_path).unlink(missing_ok=True)
+                        if converted_path:
+                            Path(converted_path).unlink(missing_ok=True)
+
+                    progress_bar.progress((i + 1) / len(uploaded_files))
+
+                status_text.empty()
+                progress_bar.empty()
+
+                if success_count > 0:
+                    st.success(f"Successfully uploaded {success_count} document(s)!")
                     st.balloons()
-                    st.rerun()
 
-                except Exception as e:
-                    st.error(f"Upload failed: {e}")
-                finally:
-                    # Clean up temp file
-                    Path(tmp_path).unlink(missing_ok=True)
+                if failed_files:
+                    st.error(f"Failed to upload {len(failed_files)} file(s):")
+                    for name, error in failed_files:
+                        st.write(f"- {name}: {error}")
+
+                if success_count > 0:
+                    st.rerun()
 
         # Show existing documents
         st.divider()

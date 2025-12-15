@@ -48,6 +48,11 @@ from tabulate import tabulate
 from src.config import get_config
 from src.data.loaders import load_file
 from src.data.manager import get_data_manager
+from src.data.document_converter import (
+    prepare_for_pixeltable,
+    needs_conversion,
+    ALL_SUPPORTED_FORMATS
+)
 
 
 def cmd_init(args):
@@ -290,7 +295,7 @@ def cmd_tables(args):
 # Document Commands
 # ============================================================================
 
-SUPPORTED_DOC_EXTENSIONS = {".pdf", ".docx", ".txt"}
+# Use ALL_SUPPORTED_FORMATS from document_converter
 
 
 def cmd_upload_doc(args):
@@ -311,9 +316,9 @@ def cmd_upload_doc(args):
         print(f"  Error: File not found: {file_path}")
         sys.exit(1)
 
-    if path.suffix.lower() not in SUPPORTED_DOC_EXTENSIONS:
+    if path.suffix.lower() not in ALL_SUPPORTED_FORMATS:
         print(f"  Error: Unsupported file type: {path.suffix}")
-        print(f"  Supported: {', '.join(SUPPORTED_DOC_EXTENSIONS)}")
+        print(f"  Supported: {', '.join(sorted(ALL_SUPPORTED_FORMATS))}")
         sys.exit(1)
 
     # Initialize
@@ -327,14 +332,23 @@ def cmd_upload_doc(args):
         sys.exit(1)
 
     # Upload document
+    converted_path = None
     try:
+        # Convert DOCX/MD to TXT if needed
+        if needs_conversion(str(path)):
+            print(f"  Converting {path.suffix} to TXT...")
+            converted_path = prepare_for_pixeltable(str(path.resolve()))
+            final_path = converted_path
+        else:
+            final_path = str(path.resolve())
+
         metadata = {
             "title": title,
             "category": category,
             "source": source,
             "uploaded_at": datetime.now().isoformat()
         }
-        data_manager.insert_document(table_name, str(path.resolve()), metadata)
+        data_manager.insert_document(table_name, final_path, metadata)
 
         print(f"  File: {path.name}")
         print(f"  Title: {title}")
@@ -345,6 +359,10 @@ def cmd_upload_doc(args):
     except Exception as e:
         print(f"  Error: {e}")
         sys.exit(1)
+    finally:
+        # Clean up converted file
+        if converted_path:
+            Path(converted_path).unlink(missing_ok=True)
 
 
 def cmd_upload_docs(args):
@@ -369,12 +387,12 @@ def cmd_upload_docs(args):
 
     # Find documents
     documents = []
-    for ext in SUPPORTED_DOC_EXTENSIONS:
+    for ext in ALL_SUPPORTED_FORMATS:
         for file_path in dir_path.glob(f"**/*{ext}"):
             documents.append(file_path)
 
     if not documents:
-        print(f"  No documents found (supported: {', '.join(SUPPORTED_DOC_EXTENSIONS)})")
+        print(f"  No documents found (supported: {', '.join(sorted(ALL_SUPPORTED_FORMATS))})")
         return
 
     print(f"  Found {len(documents)} document(s)\n")
@@ -391,18 +409,30 @@ def cmd_upload_docs(args):
     # Upload each document
     uploaded = 0
     for doc_path in documents:
+        converted_path = None
         try:
+            # Convert DOCX/MD to TXT if needed
+            if needs_conversion(str(doc_path)):
+                converted_path = prepare_for_pixeltable(str(doc_path.resolve()))
+                final_path = converted_path
+            else:
+                final_path = str(doc_path.resolve())
+
             metadata = {
                 "title": doc_path.stem,
                 "category": category,
                 "source": str(doc_path.parent.name),
                 "uploaded_at": datetime.now().isoformat()
             }
-            data_manager.insert_document(table_name, str(doc_path.resolve()), metadata)
+            data_manager.insert_document(table_name, final_path, metadata)
             print(f"  + {doc_path.name}")
             uploaded += 1
         except Exception as e:
             print(f"  ! {doc_path.name}: {e}")
+        finally:
+            # Clean up converted file
+            if converted_path:
+                Path(converted_path).unlink(missing_ok=True)
 
     print(f"\nUploaded {uploaded}/{len(documents)} document(s)")
 
