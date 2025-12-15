@@ -1,8 +1,11 @@
-# RAG Chatbot Framework
+# ChatForge
 
 An extensible Retrieval-Augmented Generation (RAG) chatbot framework with multi-LLM support, built with **Pixeltable** for vector search and **Chainlit** for the chat interface.
 
 Build intelligent chatbots that can answer questions from your product catalogs, documents, FAQs, and more - all through natural conversation.
+
+[![GitHub](https://img.shields.io/github/license/hfarazul/chatforge)](https://github.com/hfarazul/chatforge)
+[![Python 3.10+](https://img.shields.io/badge/python-3.10+-blue.svg)](https://www.python.org/downloads/)
 
 ---
 
@@ -38,8 +41,8 @@ Build intelligent chatbots that can answer questions from your product catalogs,
 ### 1. Clone & Install
 
 ```bash
-git clone <repository-url>
-cd RAG_Chatbot_Framework
+git clone https://github.com/hfarazul/chatforge.git
+cd chatforge
 
 # Create virtual environment (recommended)
 python -m venv venv
@@ -491,7 +494,7 @@ python -m admin.cli load support_tickets ./tickets.csv
 ## Project Structure
 
 ```
-RAG_Chatbot_Framework/
+chatforge/
 ├── app.py                      # Chainlit entry point
 ├── config/
 │   ├── config.yaml             # Main configuration
@@ -628,5 +631,5 @@ MIT
 
 ## Support
 
-- **Issues**: [GitHub Issues](https://github.com/your-repo/issues)
+- **Issues**: [GitHub Issues](https://github.com/hfarazul/chatforge/issues)
 - **Documentation**: See `docs/` directory

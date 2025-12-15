@@ -1,5 +1,5 @@
 app:
-  name: "RAG Assistant"
+  name: "ChatForge"
   description: "An extensible RAG chatbot framework"
 
 llm:
