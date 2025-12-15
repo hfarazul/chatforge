@@ -54,6 +54,7 @@ class DataManager:
 
         self.config = get_config()
         self._tables: Dict[str, pxt.Table] = {}
+        self._views: Dict[str, pxt.Table] = {}  # Track chunk views for document tables
         self._initialized = True
 
     def initialize(self) -> None:
@@ -74,15 +75,37 @@ class DataManager:
     def _ensure_table_exists(self, table_config: Dict[str, Any]) -> pxt.Table:
         """Create table if it doesn't exist, or get existing table"""
         table_name = table_config["name"]
+        table_type = table_config.get("type", "structured")
 
         try:
             # Try to get existing table
             table = pxt.get_table(table_name)
             self._tables[table_name] = table
+
+            # For document tables, also try to get the chunks view
+            if table_type == "document":
+                view_name = f"{table_name}_chunks"
+                try:
+                    view = pxt.get_table(view_name)
+                    self._views[table_name] = view
+                except Exception:
+                    # View doesn't exist, will be created if needed
+                    pass
+
             return table
         except Exception:
             # Table doesn't exist, create it
             pass
+
+        # Route to appropriate creation method based on type
+        if table_type == "document":
+            return self._create_document_table(table_config)
+        else:
+            return self._create_structured_table(table_config)
+
+    def _create_structured_table(self, table_config: Dict[str, Any]) -> pxt.Table:
+        """Create a standard structured table with embedding indexes"""
+        table_name = table_config["name"]
 
         # Build schema from config
         schema = {}
@@ -102,6 +125,70 @@ class DataManager:
             if col_name in schema:
                 self._add_embedding_index(table, col_name)
 
+        return table
+
+    def _create_document_table(self, table_config: Dict[str, Any]) -> pxt.Table:
+        """
+        Create a document table with chunked view for RAG.
+
+        Creates:
+        1. Base table: stores document files and metadata
+        2. Chunks view: auto-splits documents using DocumentSplitter
+        3. Embedding index on chunks for semantic search
+        """
+        from pixeltable.iterators import DocumentSplitter
+
+        table_name = table_config["name"]
+        view_name = f"{table_name}_chunks"
+
+        # Build schema from config
+        schema = {}
+        doc_column_name = None
+        for col_name, col_type in table_config.get("schema", {}).items():
+            pxt_type = TYPE_MAP.get(col_type.lower())
+            if pxt_type is None:
+                raise ValueError(f"Unknown column type: {col_type}")
+            schema[col_name] = pxt_type
+
+            # Track the document column
+            if col_type.lower() == "document":
+                doc_column_name = col_name
+
+        if not doc_column_name:
+            raise ValueError(
+                f"Document table '{table_name}' must have a column with type 'document'"
+            )
+
+        # Create base document table
+        table = pxt.create_table(table_name, schema)
+        self._tables[table_name] = table
+
+        # Get chunking config with defaults
+        chunking = table_config.get("chunking", {})
+        separators = chunking.get("separators", "sentence,token_limit")
+        limit = chunking.get("limit", 500)
+        overlap = chunking.get("overlap", 50)
+
+        # Create chunks view with DocumentSplitter iterator
+        doc_col = getattr(table, doc_column_name)
+        chunks_view = pxt.create_view(
+            view_name,
+            table,
+            iterator=DocumentSplitter.create(
+                document=doc_col,
+                separators=separators,
+                limit=limit,
+                overlap=overlap
+            )
+        )
+        self._views[table_name] = chunks_view
+
+        # Add embedding index on chunks view (typically 'text' column)
+        embedding_columns = table_config.get("embedding_columns", [])
+        for col_name in embedding_columns:
+            self._add_embedding_index(chunks_view, col_name)
+
+        print(f"Created document table '{table_name}' with chunks view '{view_name}'")
         return table
 
     def _add_embedding_index(self, table: pxt.Table, column_name: str) -> None:
@@ -164,6 +251,8 @@ class DataManager:
         """
         Semantic similarity search on a table.
 
+        For document tables, automatically searches the chunks view.
+
         Args:
             table_name: Name of the table to search
             query: Search query string
@@ -174,31 +263,32 @@ class DataManager:
         Returns:
             DataFrame with search results
         """
-        table = self.get_table(table_name)
-        if table is None:
-            raise ValueError(f"Table '{table_name}' not found")
+        # Use chunks view for document tables, otherwise use the table directly
+        if table_name in self._views:
+            target = self._views[table_name]
+        else:
+            target = self.get_table(table_name)
+            if target is None:
+                raise ValueError(f"Table '{table_name}' not found")
 
         # Get similarity score
-        col = getattr(table, column)
+        col = getattr(target, column)
         sim = col.similarity(query)
 
         # Apply filters if provided
-        q = table
+        q = target
         if filters:
             for filter_col, filter_val in filters.items():
-                filter_column = getattr(table, filter_col)
+                filter_column = getattr(target, filter_col)
                 q = q.where(filter_column == filter_val)
 
         # Order by similarity and limit results
         q = q.order_by(sim, asc=False).limit(top_k)
 
-        # Collect all columns (default behavior) plus similarity score
-        # Adding computed column for similarity
+        # Collect results
         result = q.collect()
         df = result.to_pandas()
 
-        # Add similarity scores by re-running similarity computation
-        # (This is a workaround - Pixeltable returns all columns by default)
         return df
 
     def query(
@@ -279,11 +369,81 @@ class DataManager:
     def drop_table(self, table_name: str) -> bool:
         """Drop a table"""
         try:
+            # For document tables, also drop the chunks view
+            if table_name in self._views:
+                view_name = f"{table_name}_chunks"
+                try:
+                    pxt.drop_table(view_name)
+                except Exception:
+                    pass
+                self._views.pop(table_name, None)
+
             pxt.drop_table(table_name)
             self._tables.pop(table_name, None)
             return True
         except Exception:
             return False
+
+    def is_document_table(self, table_name: str) -> bool:
+        """Check if a table is a document table with chunks view"""
+        table_config = self.config.get_table_config(table_name)
+        if table_config:
+            return table_config.get("type") == "document"
+        return False
+
+    def get_table_type(self, table_name: str) -> str:
+        """Get the type of a table ('structured' or 'document')"""
+        table_config = self.config.get_table_config(table_name)
+        if table_config:
+            return table_config.get("type", "structured")
+        return "structured"
+
+    def get_chunks_view(self, table_name: str) -> Optional[pxt.Table]:
+        """Get the chunks view for a document table"""
+        return self._views.get(table_name)
+
+    def _get_document_column(self, table_name: str) -> Optional[str]:
+        """Get the name of the document column for a document table"""
+        table_config = self.config.get_table_config(table_name)
+        if table_config:
+            for col_name, col_type in table_config.get("schema", {}).items():
+                if col_type.lower() == "document":
+                    return col_name
+        return None
+
+    def insert_document(
+        self,
+        table_name: str,
+        file_path: str,
+        metadata: Dict[str, Any]
+    ) -> int:
+        """
+        Insert a document file into a document table.
+
+        Args:
+            table_name: Name of the document table
+            file_path: Path to the document file (PDF, DOCX, TXT, etc.)
+            metadata: Additional fields (title, category, etc.)
+
+        Returns:
+            Number of rows inserted (always 1 for single doc)
+        """
+        table = self.get_table(table_name)
+        if table is None:
+            raise ValueError(f"Table '{table_name}' not found")
+
+        if not self.is_document_table(table_name):
+            raise ValueError(f"Table '{table_name}' is not a document table")
+
+        doc_column = self._get_document_column(table_name)
+        if not doc_column:
+            raise ValueError(f"Could not find document column in table '{table_name}'")
+
+        # Prepare record with file path and metadata
+        record = {doc_column: file_path, **metadata}
+        table.insert([record])
+
+        return 1
 
 
 # Convenience function

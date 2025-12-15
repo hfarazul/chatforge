@@ -13,6 +13,11 @@ Commands:
     rebuild-index <table>   Rebuild embedding indexes
     tables                  List all tables
 
+    # Document commands
+    upload-doc <table> <file>   Upload a single document (PDF, DOCX, TXT)
+    upload-docs <table> <dir>   Upload all documents from a directory
+    list-chunks <table>         List chunks from a document table
+
 Usage:
     python -m admin.cli <command> [args]
 
@@ -22,6 +27,11 @@ Examples:
     python -m admin.cli list products
     python -m admin.cli delete products sku SKU001
     python -m admin.cli rebuild-index products
+
+    # Document examples
+    python -m admin.cli upload-doc documents ./policies/leave-policy.pdf -t "Leave Policy"
+    python -m admin.cli upload-docs documents ./docs/ -c policy
+    python -m admin.cli list-chunks documents
 """
 
 import sys
@@ -276,6 +286,172 @@ def cmd_tables(args):
                 print(f"  {table_name}: (error reading)")
 
 
+# ============================================================================
+# Document Commands
+# ============================================================================
+
+SUPPORTED_DOC_EXTENSIONS = {".pdf", ".docx", ".txt"}
+
+
+def cmd_upload_doc(args):
+    """Upload a single document to a document table"""
+    from datetime import datetime
+
+    table_name = args.table
+    file_path = args.file
+    title = args.title or Path(file_path).stem
+    category = args.category or "general"
+    source = args.source or ""
+
+    print(f"Uploading document to '{table_name}'...\n")
+
+    # Validate file
+    path = Path(file_path)
+    if not path.exists():
+        print(f"  Error: File not found: {file_path}")
+        sys.exit(1)
+
+    if path.suffix.lower() not in SUPPORTED_DOC_EXTENSIONS:
+        print(f"  Error: Unsupported file type: {path.suffix}")
+        print(f"  Supported: {', '.join(SUPPORTED_DOC_EXTENSIONS)}")
+        sys.exit(1)
+
+    # Initialize
+    data_manager = get_data_manager()
+    data_manager.initialize()
+
+    # Check table type
+    if not data_manager.is_document_table(table_name):
+        print(f"  Error: '{table_name}' is not a document table")
+        print("  Document tables must have type: 'document' in config")
+        sys.exit(1)
+
+    # Upload document
+    try:
+        metadata = {
+            "title": title,
+            "category": category,
+            "source": source,
+            "uploaded_at": datetime.now().isoformat()
+        }
+        data_manager.insert_document(table_name, str(path.resolve()), metadata)
+
+        print(f"  File: {path.name}")
+        print(f"  Title: {title}")
+        print(f"  Category: {category}")
+        if source:
+            print(f"  Source: {source}")
+        print("\nDocument uploaded! Chunks will be generated automatically.")
+    except Exception as e:
+        print(f"  Error: {e}")
+        sys.exit(1)
+
+
+def cmd_upload_docs(args):
+    """Upload all documents from a directory"""
+    from datetime import datetime
+
+    table_name = args.table
+    directory = args.directory
+    category = args.category or "general"
+
+    print(f"Scanning '{directory}' for documents...\n")
+
+    # Validate directory
+    dir_path = Path(directory)
+    if not dir_path.exists():
+        print(f"  Error: Directory not found: {directory}")
+        sys.exit(1)
+
+    if not dir_path.is_dir():
+        print(f"  Error: Not a directory: {directory}")
+        sys.exit(1)
+
+    # Find documents
+    documents = []
+    for ext in SUPPORTED_DOC_EXTENSIONS:
+        for file_path in dir_path.glob(f"**/*{ext}"):
+            documents.append(file_path)
+
+    if not documents:
+        print(f"  No documents found (supported: {', '.join(SUPPORTED_DOC_EXTENSIONS)})")
+        return
+
+    print(f"  Found {len(documents)} document(s)\n")
+
+    # Initialize
+    data_manager = get_data_manager()
+    data_manager.initialize()
+
+    # Check table type
+    if not data_manager.is_document_table(table_name):
+        print(f"  Error: '{table_name}' is not a document table")
+        sys.exit(1)
+
+    # Upload each document
+    uploaded = 0
+    for doc_path in documents:
+        try:
+            metadata = {
+                "title": doc_path.stem,
+                "category": category,
+                "source": str(doc_path.parent.name),
+                "uploaded_at": datetime.now().isoformat()
+            }
+            data_manager.insert_document(table_name, str(doc_path.resolve()), metadata)
+            print(f"  + {doc_path.name}")
+            uploaded += 1
+        except Exception as e:
+            print(f"  ! {doc_path.name}: {e}")
+
+    print(f"\nUploaded {uploaded}/{len(documents)} document(s)")
+
+
+def cmd_list_chunks(args):
+    """List chunks from a document table's view"""
+    table_name = args.table
+    limit = args.limit
+
+    # Initialize
+    data_manager = get_data_manager()
+    data_manager.initialize()
+
+    # Check table type
+    if not data_manager.is_document_table(table_name):
+        print(f"  Error: '{table_name}' is not a document table")
+        sys.exit(1)
+
+    # Get chunks view
+    view_name = f"{table_name}_chunks"
+    try:
+        view = pxt.get_table(view_name)
+        count = view.count()
+
+        print(f"\nChunks view: {view_name}")
+        print(f"Total chunks: {count}\n")
+
+        if count == 0:
+            print("No chunks yet. Upload documents to generate chunks.")
+            return
+
+        # Get sample chunks
+        df = view.limit(limit).collect().to_pandas()
+
+        # Truncate text for display
+        if 'text' in df.columns:
+            df['text'] = df['text'].apply(lambda x: (x[:80] + '...') if len(str(x)) > 80 else x)
+
+        # Select display columns
+        display_cols = ['title', 'text', 'category'] if 'title' in df.columns else df.columns.tolist()
+        display_cols = [c for c in display_cols if c in df.columns]
+
+        print(tabulate(df[display_cols], headers="keys", tablefmt="simple", showindex=False))
+
+    except Exception as e:
+        print(f"Error: {e}")
+        sys.exit(1)
+
+
 def main():
     parser = argparse.ArgumentParser(
         description="RAG Chatbot Framework - CLI Admin Tool",
@@ -325,6 +501,27 @@ def main():
     # tables
     subparsers.add_parser("tables", help="List all tables")
 
+    # ---- Document commands ----
+
+    # upload-doc
+    upload_doc_parser = subparsers.add_parser("upload-doc", help="Upload a single document")
+    upload_doc_parser.add_argument("table", help="Target document table")
+    upload_doc_parser.add_argument("file", help="Path to document file (PDF, DOCX, TXT)")
+    upload_doc_parser.add_argument("-t", "--title", help="Document title (default: filename)")
+    upload_doc_parser.add_argument("-c", "--category", help="Category (default: general)")
+    upload_doc_parser.add_argument("-s", "--source", help="Source/origin")
+
+    # upload-docs
+    upload_docs_parser = subparsers.add_parser("upload-docs", help="Upload documents from directory")
+    upload_docs_parser.add_argument("table", help="Target document table")
+    upload_docs_parser.add_argument("directory", help="Directory containing documents")
+    upload_docs_parser.add_argument("-c", "--category", help="Category for all documents (default: general)")
+
+    # list-chunks
+    list_chunks_parser = subparsers.add_parser("list-chunks", help="List chunks from document table")
+    list_chunks_parser.add_argument("table", help="Document table name")
+    list_chunks_parser.add_argument("-n", "--limit", type=int, default=20, help="Max chunks to show (default: 20)")
+
     args = parser.parse_args()
 
     if not args.command:
@@ -342,6 +539,9 @@ def main():
         "drop": cmd_drop,
         "rebuild-index": cmd_rebuild_index,
         "tables": cmd_tables,
+        "upload-doc": cmd_upload_doc,
+        "upload-docs": cmd_upload_docs,
+        "list-chunks": cmd_list_chunks,
     }
 
     handler = commands.get(args.command)

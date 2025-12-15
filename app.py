@@ -100,6 +100,9 @@ async def build_context(query: str) -> str:
     """
     Build context from RAG search across configured tables.
 
+    For document tables, searches the chunks view and includes source attribution.
+    For structured tables, searches directly and formats all columns.
+
     Args:
         query: User's search query
 
@@ -119,6 +122,7 @@ async def build_context(query: str) -> str:
 
     for table_config in tables_config:
         table_name = table_config.get("name")
+        table_type = table_config.get("type", "structured")
         embedding_columns = table_config.get("embedding_columns", [])
 
         for col_name in embedding_columns:
@@ -131,14 +135,32 @@ async def build_context(query: str) -> str:
                 )
 
                 if not results.empty:
-                    # Format results for context
-                    context_parts.append(f"--- {table_name.upper()} ---")
-                    for _, row in results.iterrows():
-                        # Include all columns except similarity score
-                        row_data = row.drop("similarity", errors="ignore").to_dict()
-                        formatted = "\n".join(f"{k}: {v}" for k, v in row_data.items() if v)
-                        context_parts.append(formatted)
-                        context_parts.append("")  # Empty line between entries
+                    if table_type == "document":
+                        # Format document chunks with source attribution
+                        context_parts.append(f"--- DOCUMENTS ---")
+                        for _, row in results.iterrows():
+                            title = row.get("title", "Unknown Document")
+                            text = row.get("text", "")
+                            category = row.get("category", "")
+                            source_info = f"[Source: {title}"
+                            if category:
+                                source_info += f" | {category}"
+                            source_info += "]"
+                            context_parts.append(source_info)
+                            context_parts.append(text)
+                            context_parts.append("")  # Empty line between entries
+                    else:
+                        # Original formatting for structured tables
+                        context_parts.append(f"--- {table_name.upper()} ---")
+                        for _, row in results.iterrows():
+                            # Include all columns except similarity score and internal fields
+                            row_data = row.drop("similarity", errors="ignore").to_dict()
+                            formatted = "\n".join(
+                                f"{k}: {v}" for k, v in row_data.items()
+                                if v and not str(k).startswith("_")
+                            )
+                            context_parts.append(formatted)
+                            context_parts.append("")  # Empty line between entries
 
             except Exception as e:
                 print(f"Warning: Search failed for {table_name}.{col_name}: {e}")

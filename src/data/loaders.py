@@ -1,10 +1,15 @@
 """File loaders for importing data into Pixeltable tables"""
 
 import json
+from datetime import datetime
 from pathlib import Path
-from typing import Any, Dict, List
+from typing import Any, Dict, List, Optional, Set
 
 import pandas as pd
+
+
+# Supported document extensions for document tables
+SUPPORTED_DOC_EXTENSIONS: Set[str] = {".pdf", ".docx", ".txt"}
 
 
 def load_csv(file_path: str) -> List[Dict[str, Any]]:
@@ -107,3 +112,117 @@ def load_file(file_path: str) -> List[Dict[str, Any]]:
         return load_jsonl(file_path)
     else:
         raise ValueError(f"Unsupported file type: {suffix}. Supported: .csv, .json, .jsonl")
+
+
+# ============================================================================
+# Document Utilities (for document tables with pxt.Document type)
+# ============================================================================
+
+
+def validate_document(file_path: str) -> bool:
+    """
+    Validate that a file is a supported document type.
+
+    Args:
+        file_path: Path to the document file
+
+    Returns:
+        True if valid
+
+    Raises:
+        FileNotFoundError: If file doesn't exist
+        ValueError: If file type is not supported
+    """
+    path = Path(file_path)
+
+    if not path.exists():
+        raise FileNotFoundError(f"Document not found: {file_path}")
+
+    if path.suffix.lower() not in SUPPORTED_DOC_EXTENSIONS:
+        raise ValueError(
+            f"Unsupported document type: {path.suffix}. "
+            f"Supported: {', '.join(sorted(SUPPORTED_DOC_EXTENSIONS))}"
+        )
+
+    return True
+
+
+def get_document_metadata(file_path: str) -> Dict[str, Any]:
+    """
+    Extract basic metadata from a document file.
+
+    Args:
+        file_path: Path to the document file
+
+    Returns:
+        Dict with filename, title, extension, size_bytes, modified_at
+    """
+    path = Path(file_path)
+
+    if not path.exists():
+        raise FileNotFoundError(f"Document not found: {file_path}")
+
+    stat = path.stat()
+
+    return {
+        "filename": path.name,
+        "title": path.stem,
+        "extension": path.suffix.lower(),
+        "size_bytes": stat.st_size,
+        "modified_at": datetime.fromtimestamp(stat.st_mtime).isoformat()
+    }
+
+
+def scan_documents(
+    directory: str,
+    extensions: Optional[List[str]] = None
+) -> List[Dict[str, Any]]:
+    """
+    Scan directory for documents and return metadata for each.
+
+    Args:
+        directory: Path to directory containing documents
+        extensions: List of extensions to include (default: all supported)
+
+    Returns:
+        List of dicts with path, title, filename, extension, size_bytes
+    """
+    dir_path = Path(directory)
+
+    if not dir_path.exists():
+        raise FileNotFoundError(f"Directory not found: {directory}")
+
+    if not dir_path.is_dir():
+        raise NotADirectoryError(f"Not a directory: {directory}")
+
+    if extensions is None:
+        extensions = list(SUPPORTED_DOC_EXTENSIONS)
+
+    documents = []
+    for ext in extensions:
+        # Normalize extension format
+        if not ext.startswith("."):
+            ext = f".{ext}"
+
+        for file_path in dir_path.glob(f"**/*{ext}"):
+            metadata = get_document_metadata(str(file_path))
+            documents.append({
+                "path": str(file_path.resolve()),
+                **metadata
+            })
+
+    return documents
+
+
+def is_supported_document(file_path: str) -> bool:
+    """
+    Check if a file is a supported document type.
+
+    Args:
+        file_path: Path to the file
+
+    Returns:
+        True if the file extension is supported
+    """
+    path = Path(file_path)
+    return path.suffix.lower() in SUPPORTED_DOC_EXTENSIONS

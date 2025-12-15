@@ -53,7 +53,7 @@ def main():
     st.sidebar.title("Navigation")
     page = st.sidebar.radio(
         "Go to",
-        ["📊 Data Browser", "➕ Add Records", "📤 Import Data", "⚙️ Settings"],
+        ["📊 Data Browser", "➕ Add Records", "📤 Import Data", "📄 Upload Documents", "⚙️ Settings"],
         label_visibility="collapsed"
     )
 
@@ -63,6 +63,8 @@ def main():
         page_add_records()
     elif page == "📤 Import Data":
         page_import_data()
+    elif page == "📄 Upload Documents":
+        page_upload_documents()
     elif page == "⚙️ Settings":
         page_settings()
 
@@ -292,6 +294,162 @@ PROD-002,Gadget,A cool gadget,49.99,electronics,""", language="csv")
   {"sku": "PROD-001", "name": "Widget", "description": "A useful widget", "price": 29.99, "category": "tools"},
   {"sku": "PROD-002", "name": "Gadget", "description": "A cool gadget", "price": 49.99, "category": "electronics"}
 ]""", language="json")
+
+
+def page_upload_documents():
+    """Upload and manage documents for RAG"""
+    from datetime import datetime
+    import tempfile
+
+    st.header("📄 Upload Documents")
+
+    # Get document tables only
+    all_tables = get_table_names()
+    doc_tables = [t for t in all_tables if data_manager.is_document_table(t)]
+
+    if not doc_tables:
+        st.warning(
+            "No document tables configured. Add a table with `type: document` in config.yaml"
+        )
+        st.info("""
+**Example config:**
+```yaml
+- name: "documents"
+  type: "document"
+  schema:
+    doc: document
+    title: string
+    category: string
+  chunking:
+    separators: "sentence,token_limit"
+    limit: 500
+  embedding_columns:
+    - text
+```
+        """)
+        return
+
+    selected_table = st.selectbox("Select Document Table", doc_tables)
+
+    if selected_table:
+        # Show metrics
+        try:
+            table = pxt.get_table(selected_table)
+            doc_count = table.count()
+
+            view_name = f"{selected_table}_chunks"
+            try:
+                view = pxt.get_table(view_name)
+                chunk_count = view.count()
+            except Exception:
+                chunk_count = 0
+
+            col1, col2 = st.columns(2)
+            col1.metric("📄 Documents", doc_count)
+            col2.metric("🧩 Chunks", chunk_count)
+
+        except Exception as e:
+            st.error(f"Error loading table: {e}")
+            return
+
+        st.divider()
+
+        # Upload section
+        st.subheader("Upload New Document")
+        st.info("Supported formats: PDF, DOCX, TXT")
+
+        uploaded_file = st.file_uploader(
+            "Choose a document",
+            type=["pdf", "docx", "txt"],
+            key="doc_upload"
+        )
+
+        col1, col2 = st.columns(2)
+        with col1:
+            title = st.text_input("Document Title", key="doc_title")
+        with col2:
+            category = st.selectbox(
+                "Category",
+                ["general", "policy", "manual", "regulation", "technical", "other"],
+                key="doc_category"
+            )
+
+        source = st.text_input("Source (optional)", key="doc_source", placeholder="e.g., HR Department, Legal Team")
+
+        if uploaded_file:
+            file_size_kb = uploaded_file.size / 1024
+            st.info(f"Selected: **{uploaded_file.name}** ({file_size_kb:.1f} KB)")
+
+            if st.button("📤 Upload Document", type="primary"):
+                # Save to temp location
+                with tempfile.NamedTemporaryFile(
+                    delete=False,
+                    suffix=Path(uploaded_file.name).suffix
+                ) as tmp:
+                    tmp.write(uploaded_file.getbuffer())
+                    tmp_path = tmp.name
+
+                try:
+                    metadata = {
+                        "title": title or Path(uploaded_file.name).stem,
+                        "category": category,
+                        "source": source or "",
+                        "uploaded_at": datetime.now().isoformat()
+                    }
+
+                    with st.spinner("Uploading and processing document..."):
+                        data_manager.insert_document(selected_table, tmp_path, metadata)
+
+                    st.success("✅ Document uploaded successfully!")
+                    st.info("Chunks are being generated with embeddings...")
+                    st.balloons()
+                    st.rerun()
+
+                except Exception as e:
+                    st.error(f"Upload failed: {e}")
+                finally:
+                    # Clean up temp file
+                    Path(tmp_path).unlink(missing_ok=True)
+
+        # Show existing documents
+        st.divider()
+        st.subheader("Existing Documents")
+
+        tab1, tab2 = st.tabs(["📄 Documents", "🧩 Chunks"])
+
+        with tab1:
+            try:
+                df = data_manager.query(selected_table, limit=50)
+                if not df.empty:
+                    # Hide the doc column (file path) from display
+                    display_cols = [c for c in df.columns if c != 'doc']
+                    st.dataframe(df[display_cols], use_container_width=True, hide_index=True)
+                else:
+                    st.info("No documents uploaded yet")
+            except Exception as e:
+                st.error(f"Error loading documents: {e}")
+
+        with tab2:
+            try:
+                view_name = f"{selected_table}_chunks"
+                view = pxt.get_table(view_name)
+                chunks_df = view.limit(50).collect().to_pandas()
+
+                if not chunks_df.empty:
+                    # Truncate text for display
+                    if 'text' in chunks_df.columns:
+                        chunks_df['text_preview'] = chunks_df['text'].apply(
+                            lambda x: (str(x)[:150] + '...') if len(str(x)) > 150 else str(x)
+                        )
+                        display_cols = ['title', 'text_preview', 'category']
+                        display_cols = [c for c in display_cols if c in chunks_df.columns]
+                        st.dataframe(chunks_df[display_cols], use_container_width=True, hide_index=True)
+                    else:
+                        st.dataframe(chunks_df, use_container_width=True, hide_index=True)
+                else:
+                    st.info("No chunks yet. Upload documents to generate chunks.")
+            except Exception as e:
+                st.error(f"Error loading chunks: {e}")
 
 
 def page_settings():
