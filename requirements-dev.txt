@@ -1,0 +1,24 @@
+# Development dependencies for RAG Chatbot Framework
+# Install with: pip install -r requirements-dev.txt
+
+# Testing
+pytest>=7.0.0
+pytest-asyncio>=0.21.0
+pytest-cov>=4.0.0
+
+# Linting & Formatting
+ruff>=0.1.0
+black>=23.0.0
+
+# Type Checking
+mypy>=1.0.0
+
+# Security Scanning
+bandit>=1.7.0
+
+# Documentation
+mkdocs>=1.5.0
+mkdocs-material>=9.0.0
+
+# Pre-commit hooks
+pre-commit>=3.0.0

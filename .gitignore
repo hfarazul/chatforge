@@ -65,3 +65,19 @@ logs/
 .coverage
 htmlcov/
 .pytest_cache/
+
+# User config (keep template, ignore actual)
+# Uncomment below if you want users to create their own config from template
+# config/config.yaml
+# !config/config.yaml.template
+
+# User chainlit welcome (keep template)
+# chainlit.md
+# !chainlit.md.template
+
+# Examples data output
+examples/output/
+
+# Requirements folder (planning docs)
+requirements/
+
