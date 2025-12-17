@@ -47,7 +47,6 @@ Thumbs.db
 
 # Chainlit
 .chainlit/
-chainlit.md
 
 # Streamlit
 .streamlit/
@@ -72,8 +71,6 @@ htmlcov/
 # !config/config.yaml.template
 
 # User chainlit welcome (keep template)
-# chainlit.md
-# !chainlit.md.template
 
 # Examples data output
 examples/output/

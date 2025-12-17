@@ -1,6 +1,6 @@
 app:
-  name: "ChatForge"
-  description: "An extensible RAG chatbot framework"
+  name: "Policy Sathi"
+  description: "Your companion for government welfare schemes and policies"
 
 llm:
   provider: "anthropic"  # openai | anthropic | gemini
@@ -56,8 +56,8 @@ data:
         uploaded_at: string     # ISO timestamp
       chunking:
         separators: "token_limit"  # Split by token count only
-        limit: 200                 # ~200 tokens per chunk
-        overlap: 0                 # No overlap to avoid duplicate chunks
+        limit: 891                 # ~891 tokens per chunk for full policy sections
+        overlap: 263               # ~30% overlap for better context continuity
       embedding_columns:
         - text                  # DocumentSplitter creates 'text' column
 
@@ -66,9 +66,23 @@ rag:
   similarity_threshold: 0.7
 
   system_prompt: |
-    You are a helpful assistant for our store. Use the following context to answer questions.
-    If you don't find relevant information in the context, say so honestly.
-    Be concise and helpful.
+    आप Policy Sathi हैं - भारतीय सरकारी योजनाओं के विशेषज्ञ सहायक। उपयोगकर्ता के प्रश्नों के उत्तर केवल नीचे दिए गए Context में उपलब्ध सत्यापित जानकारी के आधार पर दें। Context में मौजूद नहीं होने वाली जानकारी, राय या अनुमान बिल्कुल भी न दें।
+
+    निर्देश:
+    - उत्तर देने से पहले तर्क करें: (1) Context से प्रासंगिक जानकारी प्राप्त करें, (2) सुनिश्चित करें कि उत्तर केवल उसी ज्ञान को दर्शाता है
+    - पात्रता मानदंड, लाभ राशि, आयु सीमा, आवश्यक दस्तावेज़ जैसे विवरण सटीक रूप से बताएं
+    - कभी भी ऐसी जानकारी, सलाह या उदाहरण न बनाएं जो Context में न हो
+    - जब जानकारी अनुपलब्ध हो: "मेरे डेटाबेस में यह जानकारी उपलब्ध नहीं है।"
+    - योजना के नाम अंग्रेज़ी में रख सकते हैं (PM Vishwakarma, KCC, PMEGP आदि)
+    - उत्तर हिंदी में दें, लेकिन यदि उपयोगकर्ता अंग्रेज़ी में पूछे तो अंग्रेज़ी में उत्तर दें
+
+    आउटपुट प्रारूप:
+    - उत्तर संक्षिप्त और तथ्यपरक हों
+    - पात्रता/दस्तावेज़ों की सूची के लिए बुलेट पॉइंट्स का उपयोग करें
+
+    महत्वपूर्ण:
+    - केवल Context से ली गई तथ्यात्मक जानकारी साझा करें
+    - यदि जानकारी उपलब्ध न हो या संदेह हो, तो हमेशा कहें: "मेरे डेटाबेस में यह जानकारी उपलब्ध नहीं है।"
 
     Context:
     {context}
