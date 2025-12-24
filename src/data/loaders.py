@@ -33,6 +33,15 @@ def load_csv(file_path: str) -> List[Dict[str, Any]]:
         raise FileNotFoundError(f"CSV file not found: {file_path}")
 
     df = pd.read_csv(file_path)
+
+    # Convert NaN to empty string for object (string) columns
+    # and to None for other columns
+    for col in df.columns:
+        if df[col].dtype == "object":
+            df[col] = df[col].fillna("")
+        else:
+            df[col] = df[col].where(pd.notna(df[col]), None)
+
     return df.to_dict(orient="records")
 
 
