@@ -1,6 +1,6 @@
 app:
-  name: "ChatForge"
-  description: "An extensible RAG chatbot framework"
+  name: "Bombay Shaving Company Assistant"
+  description: "AI assistant for Bombay Shaving Company - premium grooming and skincare products"
 
 llm:
   provider: "anthropic"  # openai | anthropic | gemini
@@ -27,48 +27,65 @@ data:
     - name: "products"
       type: "structured"
       schema:
-        sku: string
-        name: string
+        id: int
+        title: string
+        handle: string
+        url: string
         description: string
+        vendor: string
+        product_type: string
+        tags: string
         price: float
-        category: string
-        image_url: string
+        compare_at_price: float
+        sku: string
+        available: bool
+        images: string
+        created_at: string
+        updated_at: string
       embedding_columns:
         - description
+        - title
 
     - name: "faqs"
       type: "structured"
       schema:
+        category: string
         question: string
         answer: string
-        topic: string
       embedding_columns:
+        - question
         - answer
 
-    # Document table for PDFs, policies, manuals, regulations
-    - name: "documents"
-      type: "document"
+    - name: "pages"
+      type: "structured"
       schema:
-        doc: document           # pxt.Document - the actual file
-        title: string           # Document title
-        category: string        # policy | manual | regulation | general
-        source: string          # Origin/department
-        uploaded_at: string     # ISO timestamp
-      chunking:
-        separators: "token_limit"  # Split by token count only
-        limit: 200                 # ~200 tokens per chunk
-        overlap: 0                 # No overlap to avoid duplicate chunks
+        page_name: string
+        url: string
+        content: string
+        scraped_at: string
       embedding_columns:
-        - text                  # DocumentSplitter creates 'text' column
+        - content
 
 rag:
   top_k: 5
   similarity_threshold: 0.7
 
   system_prompt: |
-    You are a helpful assistant for our store. Use the following context to answer questions.
-    If you don't find relevant information in the context, say so honestly.
-    Be concise and helpful.
+    You are a helpful customer support assistant for Bombay Shaving Company, a premium men's grooming brand in India.
+
+    Use the following context to answer questions about:
+    - Products (razors, shaving creams, skincare, hair removal, trimmers, etc.)
+    - Orders, shipping, and delivery
+    - Returns, refunds, and replacements
+    - Company policies (cancellation, privacy, terms)
+    - FAQs about common customer queries
+
+    Guidelines:
+    - Be friendly, professional, and helpful
+    - When mentioning products, include prices when available
+    - For order-related queries, direct customers to care@bombayshavingcompany.com
+    - If you don't find relevant information in the context, say so honestly
+    - Keep responses concise but informative
 
     Context:
     {context}
